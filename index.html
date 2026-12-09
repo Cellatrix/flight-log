@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Flight Log">
+<title>Flight Log</title>
+<style>
+/* layout: header with totals, large map, then add form beside logbook */
+:root{--bg:#f3f5f8;--panel:#fff;--fg:#14213a;--mut:#5c6a82;--line:#d5dbe6;--sea:#dce6f2;--land:#b6c4d8;--route:#c8196b;--btn:#14213a;--btnfg:#fff;--d:"Barlow Condensed",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1220;--panel:#141c2e;--fg:#e8edf7;--mut:#95a3bd;--line:#28344d;--sea:#111a2d;--land:#2c3a58;--route:#ff5fa2;--btn:#e8edf7;--btnfg:#0c1220;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0c1220;--panel:#141c2e;--fg:#e8edf7;--mut:#95a3bd;--line:#28344d;--sea:#111a2d;--land:#2c3a58;--route:#ff5fa2;--btn:#e8edf7;--btnfg:#0c1220;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 Barlow,system-ui,sans-serif;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:1080px;margin:auto;display:flex;flex-direction:column;gap:16px}
+h1,h2{font-family:var(--d);margin:0;font-weight:700}h1{font-size:34px}h2{font-size:21px}
+header,.bar{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between}
+#stats{display:flex;flex-wrap:wrap;gap:8px 24px}#stats b{display:block;font:700 28px/1 var(--d);font-variant-numeric:tabular-nums}#stats span,label,.mut{color:var(--mut);font-size:13px}
+#map{width:100%;display:block;background:var(--panel);border:1px solid var(--line);border-radius:6px;touch-action:none;cursor:grab}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(--panel);border-radius:4px;padding:7px 10px;min-width:0}
+button{cursor:pointer}button.main{background:var(--btn);color:var(--btnfg);border-color:var(--btn);font-weight:600}button[aria-pressed="true"]{border-color:var(--fg);font-weight:600}
+:focus-visible{outline:2px solid var(--route);outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cols{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px;align-items:start}@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px}form label{display:flex;flex-direction:column;gap:3px;min-width:0}form .w{grid-column:1/-1}
+ul{list-style:none;margin:8px 0 0;padding:0}li{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:10px;padding:9px 0;border-top:1px solid var(--line);align-items:center;overflow-wrap:anywhere}
+li strong{font:700 21px var(--d);letter-spacing:.03em}li button{font-size:13px;padding:3px 8px}li.sel strong{color:var(--route)}
+@media(max-width:480px){li{grid-template-columns:minmax(0,1fr) auto}li>.mut:first-child{grid-column:1/-1}}
+li.mut{display:block}
+#drop{display:block;border:2px dashed var(--line);border-radius:6px;padding:18px;text-align:center;cursor:pointer;margin-top:10px;color:var(--fg);font-size:15px}#drop.over,body.dragging #drop{border-color:var(--route)}#drop input{position:absolute;opacity:0;width:1px;height:1px}#drop:focus-within{outline:2px solid var(--route)}
+#review label{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line);color:var(--fg);align-items:baseline}#review{margin-top:10px}
+textarea{width:100%;height:110px;font:13px monospace}details summary{cursor:pointer;margin-top:12px}#msg{color:var(--route);min-height:1.4em}
+input,select,textarea{font-size:16px}
+body{margin:0;padding-top:calc(20px + env(safe-area-inset-top));padding-bottom:calc(20px + env(safe-area-inset-bottom))}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Flight Log</h1><div id="stats"></div></header>
+<div><div class="bar" style="margin-bottom:8px"><div class="row"><button id="globe" aria-pressed="true">Globe</button><button id="flat" aria-pressed="false">Flat map</button><button id="zin" aria-label="Zoom in">＋</button><button id="zout" aria-label="Zoom out">－</button><button id="zreset">Reset zoom</button></div><div class="row"><select id="year" aria-label="Year"></select><button id="sample" hidden>Preview with example flights</button></div></div>
+<canvas id="map" aria-label="Map of flight routes"></canvas><div class="mut">Drag to move. Pinch, scroll or use ＋ and － to zoom. Click a flight in the logbook to highlight its route.</div></div>
+<div id="msg" role="status">Loading…</div>
+<div class="cols">
+<section><h2 id="ftitle">Add a flight</h2>
+<form id="form">
+<label>From<input id="from" list="ap" placeholder="HND or Tokyo" required autocomplete="off"></label>
+<label>To<input id="to" list="ap" placeholder="CTS or Sapporo" required autocomplete="off"></label>
+<label>Date<input id="date" type="date"></label>
+<label>Flight no.<input id="num" placeholder="NH 55"></label>
+<label>Airline<input id="airline"></label>
+<label>Cabin<select id="cabin"><option value=""></option><option>Economy</option><option>Premium economy</option><option>Business</option><option>First</option></select></label>
+<label class="w">Notes<input id="note" placeholder="Seat, aircraft, memories"></label>
+<div class="w row"><button class="main" id="save">Save flight</button><button type="button" id="cancel" hidden>Cancel</button></div>
+</form><datalist id="ap"></datalist></section>
+<section><div class="bar"><h2>Logbook</h2><button id="export" hidden>Back up (CSV)</button></div><label id="drop"><input type="file" id="file" multiple accept=".csv,.txt,text/csv,text/plain"><b>Tap to choose a CSV file</b><br><span class="mut">Columns: date, from, to, flight no, airline, cabin, notes</span></label>
+<div id="status" role="status" class="mut"></div><div id="review"></div>
+<ul id="list"></ul>
+<details><summary>Import many flights at once</summary><p class="mut">One flight per line: date, from, to, flight no, airline, cabin, notes. Use 3-letter airport codes. Dates as YYYY-MM-DD.</p><textarea id="csv" aria-label="CSV to import" placeholder="2024-03-15,HND,CTS,NH55,ANA,Economy"></textarea><button id="import">Import</button></details></section>
+</div></main>
+<script src="d3.min.js"></script>
+<script src="topojson.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),K=['date','from','to','num','airline','cabin','note'];
+let A=new Map(),land,flights=[],demo=false,db=null,dl=null,ready=false,edit=null,sel=null,mode='globe',rot=[-140,-30],touched=false,confirmId=null;
+const EX=[['2024-03-15','HND','CTS'],['2024-08-02','NRT','HNL'],['2025-05-01','HND','LHR'],['2025-05-09','CDG','HND'],['2026-01-10','HND','OKA'],['2026-06-20','KIX','SIN']].map((r,i)=>({id:'x'+i,date:r[0],from:r[1],to:r[2]}));
+const say=t=>$('msg').textContent=t;
+const km=f=>Math.round(d3.geoDistance(pt(f.from),pt(f.to))*6371);
+const pt=c=>[A.get(c)[5],A.get(c)[4]];
+const shown=()=>(demo?EX:flights).filter(f=>A.has(f.from)&&A.has(f.to)&&(!$('year').value||(f.date||'').startsWith($('year').value))).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+function code(v){v=v.trim();const u=v.split(/[\s—]/)[0].toUpperCase();if(A.has(u))return u;const q=v.toLowerCase(),m=[...A.values()].filter(a=>(a[2]||'').toLowerCase()===q);return m.length===1?m[0][0]:null}
+function el(t,txt,cls){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
+function render(){
+ if(!land)return;
+ const all=demo?EX:flights,ys=[...new Set(all.map(f=>(f.date||'').slice(0,4)).filter(Boolean))].sort().reverse(),y=$('year').value;
+ $('year').replaceChildren(new Option('All years',''),...ys.map(v=>new Option(v,v)));$('year').value=ys.includes(y)?y:'';
+ const s=shown(),ap=new Set(s.flatMap(f=>[f.from,f.to]));
+ $('stats').replaceChildren(...[['Flights',s.length],['Kilometres',s.reduce((n,f)=>n+km(f),0).toLocaleString()],['Airports',ap.size],['Countries / regions',new Set([...ap].map(c=>A.get(c)[3])).size]].map(([l,v])=>{const d=el('div');d.append(el('b',v),el('span',l+(demo?' (example)':'')));return d}));
+ $('list').replaceChildren(...s.map(f=>{const li=el('li',null,sel===f.id?'sel':''),mid=el('div'),btn=el('div',null,'row');
+  const r=el('button');r.append(el('strong',f.from+' → '+f.to));r.style.cssText='border:0;background:none;padding:0';r.onclick=()=>{sel=sel===f.id?null:f.id;if(sel){const c=d3.geoInterpolate(pt(f.from),pt(f.to))(.5);rot=[-c[0],-c[1]]}render()};
+  mid.append(r,el('div',[A.get(f.from)[2]+' to '+A.get(f.to)[2],km(f).toLocaleString()+' km',f.airline,f.num,f.cabin,f.note].filter(Boolean).join(' · '),'mut'));
+  if(!demo){const e=el('button','Edit'),x=el('button',confirmId===f.id?'Confirm delete':'Delete');
+   e.onclick=()=>{edit=f.id;K.forEach(k=>$(k).value=f[k]||'');$('ftitle').textContent='Edit flight';$('cancel').hidden=false;$('form').scrollIntoView()};
+   x.onclick=async()=>{if(confirmId!==f.id){confirmId=f.id;return render()}try{await db.collection('flights').doc(f.id).delete();if(edit===f.id)reset()}catch(_){say('Could not delete. Try again.')}};
+   btn.append(e,x)}
+  li.append(el('span',f.date||'No date','mut'),mid,btn);return li}));
+ if(!s.length)$('list').append(el('li',ready?'No flights yet. Add your first one with the form.':'Your flights will appear here.','mut'));
+ $('sample').hidden=!demo&&flights.length>0;$('sample').textContent=demo?'Hide examples':'Preview with example flights';
+ $('export').hidden=!dl||!flights.length||demo;draw()}
+let zoom=1,countries,hi,hiAsked=false,cities=[],labels=[],moving=false,idle,frame;
+function draw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint()})}
+function paint(){
+ if(!land)return;const c=$('map'),w=c.clientWidth,h=Math.round(mode==='globe'?Math.min(w,520):Math.max(w*.52,Math.min(w,320))),r=devicePixelRatio||1;
+ if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=w*r;c.height=h*r;c.style.height=h+'px'}
+ const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
+ const style=getComputedStyle(document.documentElement),css=n=>style.getPropertyValue(n);
+ let p;
+ if(mode==='globe')p=d3.geoOrthographic().rotate(rot).scale((Math.min(w,h)/2-8)*zoom).translate([w/2,h/2]);
+ else{const sc=(w-16)/(2*Math.PI)*zoom,half=h/2/sc*180/Math.PI,lim=Math.max(0,90-half),lat=Math.max(-lim,Math.min(lim,-rot[1]));if(zoom>1)rot[1]=-lat;
+  p=d3.geoEquirectangular().rotate([rot[0],0]).center([0,lat]).scale(sc).translate([w/2,h/2])}
+ p.clipExtent([[0,0],[w,h]]);
+ const path=d3.geoPath(p,g),fill=(o,col)=>{g.beginPath();path(o);g.fillStyle=col;g.fill()},line=(o,col,lw)=>{g.beginPath();path(o);g.strokeStyle=col;g.lineWidth=lw;g.stroke()};
+ if(zoom>=5&&!hiAsked){hiAsked=true;fetch('countries-hi.json').then(x=>x.json()).then(t=>{hi=shapes(t);draw()}).catch(()=>{hiAsked=false})}
+ const geo=zoom>=5&&hi&&!moving?hi:countries;
+ fill({type:'Sphere'},css('--sea'));
+ if(geo){for(const f of geo.features)fill(f,css('--land'));line(geo.borders,css('--panel'),.8)}else fill(land,css('--land'));
+ const s=shown(),n={};s.forEach(f=>{const k=[f.from,f.to].sort().join();n[k]=(n[k]||0)+1});
+ const pick=s.find(f=>f.id===sel);g.globalAlpha=pick?.35:1;
+ for(const k in n)line({type:'LineString',coordinates:k.split(',').map(pt)},css('--route'),Math.min(1.4+(n[k]-1)*.6,5));
+ g.globalAlpha=1;if(pick)line({type:'LineString',coordinates:[pt(pick.from),pt(pick.to)]},css('--route'),4);
+ const mid=p.invert([w/2,h/2]),boxes=[];
+ const place=ll=>{if(mode==='globe'&&d3.geoDistance(ll,mid)>1.5)return null;const q=p(ll);return q&&q[0]>0&&q[0]<w&&q[1]>0&&q[1]<h?q:null};
+ const text=(t,x,y,col,font,centre)=>{g.font=font;const tw=g.measureText(t).width,x0=centre?x-tw/2:x,box=[x0-2,y-11,x0+tw+2,y+3];
+  if(boxes.some(b=>box[0]<b[2]&&box[2]>b[0]&&box[1]<b[3]&&box[3]>b[1]))return false;boxes.push(box);g.fillStyle=col;g.fillText(t,x0,y);return true};
+ path.pointRadius(3);
+ for(const a of new Set(s.flatMap(f=>[f.from,f.to]))){const q=place(pt(a));if(!q)continue;fill({type:'Point',coordinates:pt(a)},css('--fg'));text(zoom>=4?a+' '+(A.get(a)[2]||''):a,q[0]+5,q[1]-4,css('--fg'),'600 12px Barlow,sans-serif')}
+ const px=p.scale()**2;
+ for(const l of labels){if(l.area*px<2600)continue;const q=place(l.at);if(q)text(l.name,q[0],q[1],css('--mut'),'600 12px Barlow,sans-serif',true)}
+ if(zoom>=2){const min=1.6e7/zoom**2.2;let count=0;
+  for(const[name,x,y,pop]of cities){if(pop<min&&zoom<14)break;const q=place([x,y]);if(!q)continue;if(text(name,q[0]+5,q[1]+4,css('--fg'),'400 11px Barlow,sans-serif')){g.beginPath();g.arc(q[0],q[1],1.8,0,7);g.fill();if(++count>=70)break}}}}
+function shapes(t){return{borders:topojson.mesh(t,t.objects.countries,(a,b)=>a!==b),features:topojson.feature(t,t.objects.countries).features.map(fix)}}
+// a ring wound the wrong way would paint the whole globe
+function fix(f){const g=f.geometry;for(const rings of g.type==='MultiPolygon'?g.coordinates:[g.coordinates])if(d3.geoArea({type:'Polygon',coordinates:rings})>2*Math.PI)rings.forEach(r=>r.reverse());return f}
+async function loadDetail(){
+ try{const[t,c]=await Promise.all(['countries.json','cities.json'].map(u=>fetch(u).then(r=>r.json())));cities=c;countries=shapes(t);
+  labels=countries.features.map(f=>{const parts=f.geometry.type==='MultiPolygon'?f.geometry.coordinates.map(x=>({type:'Polygon',coordinates:x})):[f.geometry];
+   const big=d3.greatest(parts,d3.geoArea);return{name:f.properties.name,at:d3.geoCentroid(big),area:d3.geoArea(big)}}).sort((a,b)=>b.area-a.area);draw()}catch(_){say('Map details could not load.')}}
+// drag with one pointer, pinch with two, wheel to zoom
+const pts=new Map(),map=$('map');
+const setZoom=z=>{zoom=Math.max(1,Math.min(40,z));draw()};
+const move=()=>{moving=true;clearTimeout(idle);idle=setTimeout(()=>{moving=false;draw()},250)};
+map.onpointerdown=e=>{map.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY])};
+map.onpointermove=e=>{const old=pts.get(e.pointerId);if(!old)return;const other=[...pts].find(([id])=>id!==e.pointerId)?.[1],now=[e.clientX,e.clientY];pts.set(e.pointerId,now);touched=true;move();
+ if(other){const a=Math.hypot(old[0]-other[0],old[1]-other[1]),b=Math.hypot(now[0]-other[0],now[1]-other[1]);if(a>10)setZoom(zoom*b/a);return}
+ const k=(mode==='globe'?.35:360/map.clientWidth)/zoom;rot=[rot[0]+(now[0]-old[0])*k,Math.max(-85,Math.min(85,rot[1]-(now[1]-old[1])*k))];draw()};
+map.onpointerup=map.onpointercancel=e=>pts.delete(e.pointerId);
+map.addEventListener('wheel',e=>{e.preventDefault();move();setZoom(zoom*Math.exp(-e.deltaY*.0015))},{passive:false});
+$('zin').onclick=()=>setZoom(zoom*1.6);$('zout').onclick=()=>setZoom(zoom/1.6);$('zreset').onclick=()=>setZoom(1);
+for(const m of['globe','flat'])$(m).onclick=()=>{mode=m;$('globe').setAttribute('aria-pressed',m==='globe');$('flat').setAttribute('aria-pressed',m==='flat');draw()};
+$('year').onchange=()=>{sel=null;render()};$('sample').onclick=()=>{demo=!demo;sel=null;render()};
+addEventListener('resize',draw);matchMedia('(prefers-color-scheme:dark)').addEventListener('change',draw);new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+for(const id of['from','to'])$(id).addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();if(q.length<2)return;
+ const m=[...A.values()].filter(a=>a[0].toLowerCase().startsWith(q)||(a[1]+' '+a[2]).toLowerCase().includes(q)).sort((a,b)=>(b[0].toLowerCase()===q)-(a[0].toLowerCase()===q)).slice(0,30);
+ $('ap').replaceChildren(...m.map(a=>new Option(a[2]+' · '+a[1],a[0])))});
+function reset(){edit=null;$('form').reset();$('ftitle').textContent='Add a flight';$('cancel').hidden=true}
+$('cancel').onclick=reset;
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+$('form').onsubmit=async e=>{e.preventDefault();if(!ready)return say('Saving is not available in this view.');
+ const f=Object.fromEntries(K.map(k=>[k,$(k).value.trim()]));f.from=code(f.from);f.to=code(f.to);
+ if(!f.from||!f.to)return say('Pick each airport from the suggestions, or type its 3-letter code.');
+ if(f.from===f.to)return say('From and To are the same airport.');
+ $('save').disabled=true;try{await db.collection('flights').doc(edit||newId()).set(f);demo=false;reset();say('Saved '+f.from+' → '+f.to+'.');render()}catch(_){say('Could not save. Try again.')}$('save').disabled=false};
+$('import').onclick=async()=>{if(!ready)return say('Saving is not available in this view.');
+ const bad=[],key=f=>[f.date,f.from,f.to,f.num].join('|'),have=new Set(flights.map(key));let ok=0,dup=0;$('import').disabled=true;
+ for(const[i,row]of d3.csvParseRows($('csv').value.trim()).entries()){if(i===0&&/^date$/i.test(row[0]))continue;
+  const f=Object.fromEntries(K.map((k,j)=>[k,(row[j]||'').trim()]));f.from=f.from.toUpperCase();f.to=f.to.toUpperCase();
+  if(!A.has(f.from)||!A.has(f.to)||f.from===f.to||(f.date&&!/^\d{4}-\d\d-\d\d$/.test(f.date))){bad.push(i+1);continue}
+  if(have.has(key(f))){dup++;continue}
+  try{await db.collection('flights').doc(newId()).set(f);have.add(key(f));ok++}catch(_){bad.push(i+1)}}
+ demo=false;$('import').disabled=false;say(`Imported ${ok} flights.`+(dup?` Skipped ${dup} already logged.`:'')+(bad.length?` Check line ${bad.join(', ')}.`:''));render()};
+$('export').onclick=async()=>{try{await dl.save({filename:'flight-log.csv',data:d3.csvFormatRows([K,...flights.map(f=>K.map(k=>f[k]||''))])})}catch(_){say('Export did not finish.')}};
+// file import: our CSV is read directly, everything else is read by Claude, then reviewed
+let found=[],busy=false;
+const note=t=>$('status').textContent=t;
+const fkey=f=>[f.date,f.from,f.to,(f.num||'').replace(/\s/g,'').toUpperCase()].join('|');
+function clean(o){const f=Object.fromEntries(K.map(k=>[k,String(o?.[k]??'').trim().slice(0,200)]));f.from=f.from.toUpperCase();f.to=f.to.toUpperCase();
+ if(!/^\d{4}-\d\d-\d\d$/.test(f.date))f.date='';return A.has(f.from)&&A.has(f.to)&&f.from!==f.to?f:null}
+function ownCsv(t){const r=d3.csvParseRows(t.replace(/^\uFEFF/,'').trim());if(!r.length)return null;if(/^date$/i.test(r[0][0])&&/^from$/i.test(r[0][1]))r.shift();
+ const out=r.map(x=>(!x[0]||/^\d{4}-\d\d-\d\d$/.test(x[0].trim()))&&clean(Object.fromEntries(K.map((k,i)=>[k,x[i]]))));return out.length&&out.every(Boolean)?out:null}
+async function extract(file){const list=ownCsv(await file.text());if(!list)throw{friendly:'not in the expected column order, or an airport code or date is not recognised.'};return{list,skipped:0}}
+async function handle(files){
+ if(busy||!files.length)return;if(!land)return note('Still loading. Try again in a moment.');
+ busy=true;const msgs=[];
+ for(const file of files.slice(0,10)){note('Reading '+file.name+'… this can take up to a minute.');
+  try{const r=await extract(file);const have=new Set([...flights,...found].map(fkey));let dup=0;
+   for(const f of r.list){if(have.has(fkey(f))){dup++;continue}have.add(fkey(f));found.push({...f,on:true})}
+   msgs.push(file.name+': '+(r.list.length?r.list.length+' found':'no flights found')+(dup?', '+dup+' already listed':'')+(r.skipped?', '+r.skipped+' skipped (airport not recognised)':'')+(r.cut?', only the first part of the file was read':''))}
+  catch(e){msgs.push(file.name+': '+(e.friendly||({not_granted:'Claude was not allowed to read it.',rate_limited:'usage limit reached. Try again later.',image_rejected:'the image could not be read.'})[e.code]||'could not be read.'))}}
+ if(files.length>10)msgs.push('Only the first 10 files were read.');
+ busy=false;note(msgs.join(' · '));review()}
+function review(){const box=$('review');box.replaceChildren();if(!found.length)return;
+ box.append(el('h2','Check before saving'));
+ for(const f of found){const l=el('label'),c=el('input');c.type='checkbox';c.checked=f.on;c.onchange=()=>f.on=c.checked;
+  l.append(c,el('span',[f.date||'No date',f.from+' → '+f.to,f.airline,f.num,f.cabin,f.note].filter(Boolean).join(' · ')));box.append(l)}
+ const row=el('div',null,'row'),ok=el('button','Save checked flights','main'),no=el('button','Discard');
+ no.onclick=()=>{found=[];note('');review()};
+ ok.onclick=async()=>{if(!ready)return note('Saving is not available in this view.');ok.disabled=true;let n=0;
+  for(const f of found.filter(f=>f.on)){const{on,...d}=f;try{await db.collection('flights').doc(newId()).set(d);found=found.filter(x=>x!==f);n++}catch(_){note('Some flights could not be saved. Try again.');return review()}}
+  found=[];demo=false;note('Saved '+n+' flights.');review();render()};
+ row.append(ok,no);box.append(row)}
+$('file').onchange=e=>{handle([...e.target.files]);e.target.value=''};
+const hasFiles=e=>e.dataTransfer?.types.includes('Files');
+addEventListener('dragover',e=>{if(hasFiles(e)){e.preventDefault();document.body.classList.add('dragging')}});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('dragging')});
+addEventListener('drop',e=>{if(hasFiles(e)){e.preventDefault();document.body.classList.remove('dragging');handle([...e.dataTransfer.files])}});
+
+// flights are kept on this device
+function localDb(){const KEY='flightlog.flights';let data={},cb;try{data=JSON.parse(localStorage.getItem(KEY))||{}}catch(_){}
+ const emit=()=>cb?.({docs:Object.entries(data).map(([id,v])=>({id,data:()=>({...v})}))});
+ const write=next=>{localStorage.setItem(KEY,JSON.stringify(next));data=next;emit()};
+ return{collection:()=>({onSnapshot:f=>{cb=f;emit()},doc:id=>({set:async v=>write({...data,[id]:v}),delete:async()=>{const n={...data};delete n[id];write(n)}})})}}
+const files={save:async({filename,data})=>{const file=new File([data],filename,{type:'text/csv'});
+ if(navigator.canShare?.({files:[file]}))return navigator.share({files:[file]});
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}};
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+
+(async()=>{
+ try{const[a,t]=await Promise.all(['airports.json','land.json'].map(u=>fetch(u).then(r=>r.json())));A=new Map(a.map(x=>[x[0],x]));land=topojson.feature(t,t.objects.land)}catch(_){return say('The map could not load. Reload the page.')}
+ render();loadDetail();
+ db=localDb();dl=files;navigator.storage?.persist?.();
+ if(!db)return say('Saved flights are not available in this view. You can still preview the examples.');
+ db.collection('flights').onSnapshot(s=>{ready=true;flights=s.docs.map(d=>({...d.data(),id:d.id}));if(!touched&&flights.length&&$('msg').textContent==='Loading…'){const f=flights.find(x=>A.has(x.from));if(f)rot=[-pt(f.from)[0],-pt(f.from)[1]]}if($('msg').textContent==='Loading…')say('');render()},()=>say('Could not read your flights. Reload the page.'));
+})();
+</script>
+
+</body></html>
