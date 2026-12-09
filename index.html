@@ -30,16 +30,38 @@ li.mut{display:block}
 textarea{width:100%;height:110px;font:13px monospace}details summary{cursor:pointer;margin-top:12px}#msg{color:var(--route);min-height:1.4em}
 input,select,textarea{font-size:16px}
 body{margin:0;padding-top:calc(20px + env(safe-area-inset-top));padding-bottom:calc(20px + env(safe-area-inset-bottom))}[hidden]{display:none!important}
+/* iOS app styling */
+:root{--bg:#f2f2f7;--panel:#fff;--fg:#000;--mut:#6c6c70;--line:#d1d1d6;--sea:#cfe3f7;--land:#aebfa8;--route:#d70060;--btn:#007aff;--btnfg:#fff;--tint:#007aff;--d:-apple-system,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--panel:#1c1c1e;--fg:#fff;--mut:#98989f;--line:#38383a;--sea:#0e2236;--land:#33463a;--route:#ff4f9a;--btn:#0a84ff;--btnfg:#fff;--tint:#0a84ff}}
+html{-webkit-text-size-adjust:100%}
+body{font:17px/1.35 -apple-system,system-ui,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;touch-action:manipulation}
+input,textarea{-webkit-user-select:text;user-select:text}
+h1{font-size:34px}h2{font-size:22px}
+header{display:block}#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px;text-align:center}#stats>div{background:var(--panel);border-radius:12px;padding:8px 2px}#stats b{font-size:20px}#stats span{font-size:11px}
+main{gap:12px}.cols{display:block}
+button,select{border:0;border-radius:10px;min-height:40px;-webkit-appearance:none;appearance:none}button{color:var(--tint)}button.main{color:#fff}button[aria-pressed="true"]{background:var(--tint);color:#fff}
+#map{border:0;border-radius:14px}
+form{grid-template-columns:1fr;gap:0;background:var(--panel);border-radius:12px;padding:0 14px 14px;margin-top:12px}
+form label{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;border-bottom:.5px solid var(--line);min-height:48px;color:var(--fg);font-size:17px}
+form input,form select{border:0;background:none;text-align:right;flex:1}form .w.row{margin-top:14px}form .w button.main{flex:1;min-height:48px}
+ul{background:var(--panel);border-radius:12px;padding:0 14px}li{grid-template-columns:minmax(0,1fr) auto}li>.mut:first-child{grid-column:1/-1}li:first-child{border-top:0}li button{background:none}
+#drop{background:var(--panel);border:0;border-radius:12px}
+#tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:.5px solid var(--line);padding:4px 0 env(safe-area-inset-bottom);z-index:5}
+#tabs button{background:none;color:var(--mut);border-radius:0;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px}
+#tabs button[aria-current="page"]{color:var(--tint)}#tabs svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (pointer:coarse){#zin,#zout{display:none}}
+#msg:empty{display:none}
+body[data-tab="map"] .cols,body:not([data-tab="map"]) #mapbox,body:not([data-tab="map"]) #stats,body[data-tab="flights"] #addsec,body[data-tab="add"] #logsec{display:none}
 </style>
 </head>
 <body>
 <main>
 <header><h1>Flight Log</h1><div id="stats"></div></header>
-<div><div class="bar" style="margin-bottom:8px"><div class="row"><button id="globe" aria-pressed="true">Globe</button><button id="flat" aria-pressed="false">Flat map</button><button id="zin" aria-label="Zoom in">＋</button><button id="zout" aria-label="Zoom out">－</button><button id="zreset">Reset zoom</button></div><div class="row"><select id="year" aria-label="Year"></select><button id="sample" hidden>Preview with example flights</button></div></div>
-<canvas id="map" aria-label="Map of flight routes"></canvas><div class="mut">Drag to move. Pinch, scroll or use ＋ and － to zoom. Click a flight in the logbook to highlight its route.</div></div>
+<div id="mapbox"><div class="bar" style="margin-bottom:8px;gap:8px"><div class="row"><button id="globe" aria-pressed="true">Globe</button><button id="flat" aria-pressed="false">Flat map</button><button id="zin" aria-label="Zoom in">＋</button><button id="zout" aria-label="Zoom out">－</button><button id="zreset">Reset zoom</button></div><div class="row"><select id="year" aria-label="Year"></select><button id="sample" hidden>Preview with example flights</button></div></div>
+<canvas id="map" aria-label="Map of flight routes"></canvas></div>
 <div id="msg" role="status">Loading…</div>
 <div class="cols">
-<section><h2 id="ftitle">Add a flight</h2>
+<section id="addsec"><h2 id="ftitle">Add a flight</h2>
 <form id="form">
 <label>From<input id="from" list="ap" placeholder="HND or Tokyo" required autocomplete="off"></label>
 <label>To<input id="to" list="ap" placeholder="CTS or Sapporo" required autocomplete="off"></label>
@@ -50,11 +72,16 @@ body{margin:0;padding-top:calc(20px + env(safe-area-inset-top));padding-bottom:c
 <label class="w">Notes<input id="note" placeholder="Seat, aircraft, memories"></label>
 <div class="w row"><button class="main" id="save">Save flight</button><button type="button" id="cancel" hidden>Cancel</button></div>
 </form><datalist id="ap"></datalist></section>
-<section><div class="bar"><h2>Logbook</h2><button id="export" hidden>Back up (CSV)</button></div><label id="drop"><input type="file" id="file" multiple accept=".csv,.txt,text/csv,text/plain"><b>Tap to choose a CSV file</b><br><span class="mut">Columns: date, from, to, flight no, airline, cabin, notes</span></label>
+<section id="logsec"><div class="bar"><h2>Logbook</h2><button id="export" hidden>Back up (CSV)</button></div><label id="drop"><input type="file" id="file" multiple accept=".csv,.txt,text/csv,text/plain"><b>Tap to choose a CSV file</b><br><span class="mut">Columns: date, from, to, flight no, airline, cabin, notes</span></label>
 <div id="status" role="status" class="mut"></div><div id="review"></div>
 <ul id="list"></ul>
 <details><summary>Import many flights at once</summary><p class="mut">One flight per line: date, from, to, flight no, airline, cabin, notes. Use 3-letter airport codes. Dates as YYYY-MM-DD.</p><textarea id="csv" aria-label="CSV to import" placeholder="2024-03-15,HND,CTS,NH55,ANA,Economy"></textarea><button id="import">Import</button></details></section>
 </div></main>
+<nav id="tabs">
+<button data-t="map"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Map</button>
+<button data-t="flights"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Flights</button>
+<button data-t="add"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add</button>
+</nav>
 <script src="d3.min.js"></script>
 <script src="topojson.min.js"></script>
 <script>
@@ -74,10 +101,10 @@ function render(){
  const s=shown(),ap=new Set(s.flatMap(f=>[f.from,f.to]));
  $('stats').replaceChildren(...[['Flights',s.length],['Kilometres',s.reduce((n,f)=>n+km(f),0).toLocaleString()],['Airports',ap.size],['Countries / regions',new Set([...ap].map(c=>A.get(c)[3])).size]].map(([l,v])=>{const d=el('div');d.append(el('b',v),el('span',l+(demo?' (example)':'')));return d}));
  $('list').replaceChildren(...s.map(f=>{const li=el('li',null,sel===f.id?'sel':''),mid=el('div'),btn=el('div',null,'row');
-  const r=el('button');r.append(el('strong',f.from+' → '+f.to));r.style.cssText='border:0;background:none;padding:0';r.onclick=()=>{sel=sel===f.id?null:f.id;if(sel){const c=d3.geoInterpolate(pt(f.from),pt(f.to))(.5);rot=[-c[0],-c[1]]}render()};
+  const r=el('button');r.append(el('strong',f.from+' → '+f.to));r.style.cssText='border:0;background:none;padding:0';r.onclick=()=>{sel=sel===f.id?null:f.id;if(sel){tab('map');const c=d3.geoInterpolate(pt(f.from),pt(f.to))(.5);rot=[-c[0],-c[1]]}render()};
   mid.append(r,el('div',[A.get(f.from)[2]+' to '+A.get(f.to)[2],km(f).toLocaleString()+' km',f.airline,f.num,f.cabin,f.note].filter(Boolean).join(' · '),'mut'));
   if(!demo){const e=el('button','Edit'),x=el('button',confirmId===f.id?'Confirm delete':'Delete');
-   e.onclick=()=>{edit=f.id;K.forEach(k=>$(k).value=f[k]||'');$('ftitle').textContent='Edit flight';$('cancel').hidden=false;$('form').scrollIntoView()};
+   e.onclick=()=>{edit=f.id;K.forEach(k=>$(k).value=f[k]||'');$('ftitle').textContent='Edit flight';$('cancel').hidden=false;tab('add')};
    x.onclick=async()=>{if(confirmId!==f.id){confirmId=f.id;return render()}try{await db.collection('flights').doc(f.id).delete();if(edit===f.id)reset()}catch(_){say('Could not delete. Try again.')}};
    btn.append(e,x)}
   li.append(el('span',f.date||'No date','mut'),mid,btn);return li}));
@@ -87,7 +114,7 @@ function render(){
 let zoom=1,countries,hi,hiAsked=false,cities=[],labels=[],moving=false,idle,frame;
 function draw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint()})}
 function paint(){
- if(!land)return;const c=$('map'),w=c.clientWidth,h=Math.round(mode==='globe'?Math.min(w,520):Math.max(w*.52,Math.min(w,320))),r=devicePixelRatio||1;
+ if(!land)return;const c=$('map'),w=c.clientWidth;if(!w)return;const h=Math.max(280,Math.round(innerHeight-c.getBoundingClientRect().top-scrollY-$('tabs').offsetHeight-12)),r=devicePixelRatio||1;
  if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=w*r;c.height=h*r;c.style.height=h+'px'}
  const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
  const style=getComputedStyle(document.documentElement),css=n=>style.getPropertyValue(n);
@@ -140,13 +167,15 @@ for(const id of['from','to'])$(id).addEventListener('input',e=>{const q=e.target
  const m=[...A.values()].filter(a=>a[0].toLowerCase().startsWith(q)||(a[1]+' '+a[2]).toLowerCase().includes(q)).sort((a,b)=>(b[0].toLowerCase()===q)-(a[0].toLowerCase()===q)).slice(0,30);
  $('ap').replaceChildren(...m.map(a=>new Option(a[2]+' · '+a[1],a[0])))});
 function reset(){edit=null;$('form').reset();$('ftitle').textContent='Add a flight';$('cancel').hidden=true}
-$('cancel').onclick=reset;
+$('cancel').onclick=()=>{reset();tab('flights')};
+function tab(t){document.body.dataset.tab=t;for(const b of $('tabs').children)b.setAttribute('aria-current',b.dataset.t===t?'page':'false');scrollTo(0,0);draw()}
+for(const b of $('tabs').children)b.onclick=()=>{say("");tab(b.dataset.t)};
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 $('form').onsubmit=async e=>{e.preventDefault();if(!ready)return say('Saving is not available in this view.');
  const f=Object.fromEntries(K.map(k=>[k,$(k).value.trim()]));f.from=code(f.from);f.to=code(f.to);
  if(!f.from||!f.to)return say('Pick each airport from the suggestions, or type its 3-letter code.');
  if(f.from===f.to)return say('From and To are the same airport.');
- $('save').disabled=true;try{await db.collection('flights').doc(edit||newId()).set(f);demo=false;reset();say('Saved '+f.from+' → '+f.to+'.');render()}catch(_){say('Could not save. Try again.')}$('save').disabled=false};
+ $('save').disabled=true;try{await db.collection('flights').doc(edit||newId()).set(f);demo=false;reset();tab('flights');say('Saved '+f.from+' → '+f.to+'.');render()}catch(_){say('Could not save. Try again.')}$('save').disabled=false};
 $('import').onclick=async()=>{if(!ready)return say('Saving is not available in this view.');
  const bad=[],key=f=>[f.date,f.from,f.to,f.num].join('|'),have=new Set(flights.map(key));let ok=0,dup=0;$('import').disabled=true;
  for(const[i,row]of d3.csvParseRows($('csv').value.trim()).entries()){if(i===0&&/^date$/i.test(row[0]))continue;
@@ -201,6 +230,7 @@ const files={save:async({filename,data})=>{const file=new File([data],filename,{
  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 
+tab('map');
 (async()=>{
  try{const[a,t]=await Promise.all(['airports.json','land.json'].map(u=>fetch(u).then(r=>r.json())));A=new Map(a.map(x=>[x[0],x]));land=topojson.feature(t,t.objects.land)}catch(_){return say('The map could not load. Reload the page.')}
  render();loadDetail();
